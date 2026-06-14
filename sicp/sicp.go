@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,9 +23,8 @@ import (
 const DefaultUserAgent = "sicp/dev (+https://github.com/tamnd/sicp-cli)"
 
 // Host is the site this client talks to, and the host the URI driver in
-// domain.go claims. The scaffold points it at sicp.com; change it once you
-// know the real endpoints you want to read.
-const Host = "sicp.com"
+// domain.go claims.
+const Host = "sarabander.github.io"
 
 // BaseURL is the root every request is built from.
 const BaseURL = "https://" + Host
@@ -49,6 +49,38 @@ func NewClient() *Client {
 		Rate:      200 * time.Millisecond,
 		Retries:   5,
 	}
+}
+
+// chapRe matches chapter links in the SICP index page.
+// Example: href="Chapter-1.xhtml#Chapter-1" target="_parent">1 Building Abstractions with Procedures</a>
+var chapRe = regexp.MustCompile(`href="(Chapter-(\d+)\.xhtml#[^"]+)"[^>]*>(\d+ [^<]+)</a>`)
+
+// Chapters fetches the SICP index page and returns all chapters.
+func (c *Client) Chapters(ctx context.Context) ([]*Chapter, error) {
+	body, err := c.Get(ctx, BaseURL+"/sicp/html/index.xhtml")
+	if err != nil {
+		return nil, err
+	}
+	html := string(body)
+	var chapters []*Chapter
+	rank := 1
+	for _, m := range chapRe.FindAllStringSubmatch(html, -1) {
+		// m[1] = "Chapter-1.xhtml#Chapter-1", m[2] = "1", m[3] = "1 Building Abstractions with Procedures"
+		num, err := strconv.Atoi(m[2])
+		if err != nil {
+			continue
+		}
+		title := strings.TrimSpace(strings.TrimPrefix(m[3], m[2]+" "))
+		url := BaseURL + "/sicp/html/" + strings.Split(m[1], "#")[0]
+		chapters = append(chapters, &Chapter{
+			Rank:   rank,
+			Number: num,
+			Title:  title,
+			URL:    url,
+		})
+		rank++
+	}
+	return chapters, nil
 }
 
 // Get fetches url and returns the response body. It paces and retries according

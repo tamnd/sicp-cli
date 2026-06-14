@@ -1,10 +1,11 @@
 # sicp
 
-A command line for sicp.
+Browse Structure and Interpretation of Computer Programs (SICP) from the command line.
 
-`sicp` is a single pure-Go binary. It reads public sicp data
-over plain HTTPS, shapes it into clean records, and prints output that pipes
-into the rest of your tools. No API key, nothing to run alongside it.
+`sicp` is a single pure-Go binary. It reads public data from
+[sarabander.github.io/sicp](https://sarabander.github.io/sicp) over plain HTTPS,
+shapes it into clean records, and prints output that pipes into the rest of your
+tools. No API key, nothing to run alongside it.
 
 The same package is also a [resource-URI driver](#use-it-as-a-resource-uri-driver),
 so a host program like [ant](https://github.com/tamnd/ant) can address
@@ -26,10 +27,10 @@ docker run --rm ghcr.io/tamnd/sicp:latest --help
 ## Usage
 
 ```bash
-sicp page <path>                      # fetch one page as a record
-sicp page <path> -o json              # as JSON, ready for jq
-sicp page <path> --template '{{.Body}}'  # just the readable body text
-sicp links <path>                     # the pages it links to, one per line
+sicp chapters                         # list all 5 SICP chapters
+sicp chapters -o json                 # as JSON, ready for jq
+sicp chapters -o csv                  # as CSV for spreadsheets
+sicp chapters -n 3                    # first three chapters only
 sicp --help                           # the whole command tree
 ```
 
@@ -37,11 +38,6 @@ Every command shares one output contract: `-o table|json|jsonl|csv|tsv|url|raw`,
 `--fields` to pick columns, `--template` for a custom line, and `-n` to limit.
 The default adapts to where output goes (a table on a terminal, JSONL in a
 pipe), so the same command reads well by hand and parses cleanly downstream.
-
-This is a fresh scaffold. It ships one example resource type, `page`, wired end
-to end. Model the real sicp records in `sicp/` and declare their
-operations in `sicp/domain.go`; each one becomes a command, an HTTP
-route, and an MCP tool at once.
 
 ## Serve it
 

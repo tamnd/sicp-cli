@@ -36,13 +36,13 @@ func (Domain) Info() kit.DomainInfo {
 		Hosts:  []string{Host},
 		Identity: kit.Identity{
 			Binary: "sicp",
-			Short:  "A command line for sicp.",
-			Long: `A command line for sicp.
+			Short:  "Browse the SICP book from the command line",
+			Long: `Browse Structure and Interpretation of Computer Programs (SICP) from the command line.
 
-sicp reads public sicp data over plain HTTPS, shapes it into
-clean records, and prints output that pipes into the rest of your tools. No API
+sicp reads public data from sarabander.github.io/sicp over plain HTTPS, shapes it
+into clean records, and prints output that pipes into the rest of your tools. No API
 key, nothing to run alongside it.`,
-			Site: Host,
+			Site: "sarabander.github.io/sicp",
 			Repo: "https://github.com/tamnd/sicp-cli",
 		},
 	}
@@ -53,6 +53,10 @@ key, nothing to run alongside it.`,
 // enumerates a parent resource's members and answers `ant ls`.
 func (Domain) Register(app *kit.App) {
 	app.SetClient(newClient)
+
+	// chapters: list all SICP chapters from the index page.
+	kit.Handle(app, kit.OpMeta{Name: "chapters", Group: "read", List: true,
+		Summary: "List all chapters of SICP"}, listChapters)
 
 	// Resolver op: one record per id, the home of `sicp page` and
 	// `ant get sicp://page/<id>`.
@@ -94,6 +98,11 @@ func newClient(_ context.Context, cfg kit.Config) (any, error) {
 // shared flag of the same name, and kit:"inject" receives the client newClient
 // builds.
 
+type chaptersIn struct {
+	Limit  int     `kit:"flag,inherit" help:"max results"`
+	Client *Client `kit:"inject"`
+}
+
 type pageRef struct {
 	Ref    string  `kit:"arg" help:"page path or URL"`
 	Client *Client `kit:"inject"`
@@ -106,6 +115,22 @@ type listRef struct {
 }
 
 // --- handlers ---
+
+func listChapters(ctx context.Context, in chaptersIn, emit func(*Chapter) error) error {
+	chapters, err := in.Client.Chapters(ctx)
+	if err != nil {
+		return mapErr(err)
+	}
+	for i, ch := range chapters {
+		if in.Limit > 0 && i >= in.Limit {
+			break
+		}
+		if err := emit(ch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func getPage(ctx context.Context, in pageRef, emit func(*Page) error) error {
 	p, err := in.Client.GetPage(ctx, pagePath(in.Ref))
