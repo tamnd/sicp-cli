@@ -32,11 +32,6 @@ type testTransport struct {
 }
 
 func (t *testTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	// Rewrite the host to the test server.
-	u := *req.URL
-	u.Scheme = "http"
-	u.Host = req.URL.Host
-	// Replace base host with test server host.
 	newURL := t.base + req.URL.Path
 	if req.URL.RawQuery != "" {
 		newURL += "?" + req.URL.RawQuery
