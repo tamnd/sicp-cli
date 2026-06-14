@@ -1,0 +1,10 @@
+title       = "sicp"
+baseURL     = "https://sicp-cli.tamnd.com/"
+description = "A command line for sicp."
+contentDir  = "content"
+outputDir   = "public"
+theme       = "tago-doks"
+syntaxHighlight = "true"
+
+[params]
+github = "https://github.com/tamnd/sicp-cli"
