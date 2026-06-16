@@ -83,6 +83,92 @@ func (c *Client) Chapters(ctx context.Context) ([]*Chapter, error) {
 	return chapters, nil
 }
 
+// sectionRe matches section headings like "1.1.1 The Elements of Programming".
+var sectionRe = regexp.MustCompile(`<h[23][^>]*>([0-9]+\.[0-9.]*)\s+([^<]+)</h[23]>`)
+
+// ReadSection fetches a chapter page and extracts the section matching id (e.g. "1.1.1").
+func (c *Client) ReadSection(ctx context.Context, id string) (*Section, error) {
+	// Determine which chapter to fetch: take the first number.
+	parts := strings.SplitN(id, ".", 2)
+	if len(parts) == 0 || parts[0] == "" {
+		return nil, fmt.Errorf("invalid section id %q", id)
+	}
+	chapterURL := BaseURL + "/sicp/html/Chapter-" + parts[0] + ".xhtml"
+	body, err := c.Get(ctx, chapterURL)
+	if err != nil {
+		return nil, err
+	}
+	html := string(body)
+	for _, m := range sectionRe.FindAllStringSubmatch(html, -1) {
+		if m[1] == id {
+			title := strings.TrimSpace(m[2])
+			// Extract a text snippet around the heading match.
+			idx := strings.Index(html, m[0])
+			snippet := ""
+			if idx >= 0 {
+				end := idx + 2000
+				if end > len(html) {
+					end = len(html)
+				}
+				snippet = cleanText(html[idx:end], 800)
+			}
+			return &Section{
+				ID:    id,
+				Title: title,
+				URL:   chapterURL + "#" + strings.ReplaceAll(id, ".", "_"),
+				Body:  snippet,
+			}, nil
+		}
+	}
+	return nil, fmt.Errorf("section %q not found", id)
+}
+
+// Search searches ToC titles for query (case-insensitive) and returns matching chapters.
+func (c *Client) Search(ctx context.Context, query string) ([]*SearchResult, error) {
+	chapters, err := c.Chapters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q := strings.ToLower(query)
+	var results []*SearchResult
+	rank := 1
+	for _, ch := range chapters {
+		if strings.Contains(strings.ToLower(ch.Title), q) {
+			results = append(results, &SearchResult{
+				Rank:  rank,
+				ID:    strconv.Itoa(ch.Number),
+				Title: ch.Title,
+				URL:   ch.URL,
+			})
+			rank++
+		}
+	}
+	return results, nil
+}
+
+// SiteInfo fetches the chapter count and returns site stats.
+func (c *Client) SiteInfo(ctx context.Context) (*Info, error) {
+	chapters, err := c.Chapters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &Info{
+		Site:     Host,
+		Chapters: len(chapters),
+		Source:   BaseURL + "/sicp/html/index.xhtml",
+	}, nil
+}
+
+// cleanText strips HTML tags and trims to maxChars.
+func cleanText(html string, maxChars int) string {
+	s := tagRE.ReplaceAllString(html, " ")
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > maxChars {
+		s = s[:maxChars]
+	}
+	return s
+}
+
 // Get fetches url and returns the response body. It paces and retries according
 // to the client's settings. The caller owns nothing extra; the body is read
 // fully and closed here.
