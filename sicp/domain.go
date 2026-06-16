@@ -48,25 +48,38 @@ key, nothing to run alongside it.`,
 	}
 }
 
-// Register installs the client factory and every operation onto app. A resolver
-// op (Single) names its own record type and answers `ant get`; a List op
-// enumerates a parent resource's members and answers `ant ls`.
+// Register installs the client factory and every operation onto app.
 func (Domain) Register(app *kit.App) {
 	app.SetClient(newClient)
 
-	// chapters: list all SICP chapters from the index page.
-	kit.Handle(app, kit.OpMeta{Name: "chapters", Group: "read", List: true,
-		Summary: "List all chapters of SICP"}, listChapters)
+	// toc: table of contents (chapter/section list).
+	kit.Handle(app, kit.OpMeta{Name: "toc", Group: "read", List: true,
+		Summary: "List all chapters (table of contents)"}, listChapters)
 
-	// Resolver op: one record per id, the home of `sicp page` and
-	// `ant get sicp://page/<id>`.
+	// chapters: alias for toc.
+	kit.Handle(app, kit.OpMeta{Name: "chapters", Group: "read", List: true,
+		Summary: "List all SICP chapters"}, listChapters)
+
+	// read: content of a section (e.g. "1.1.1").
+	kit.Handle(app, kit.OpMeta{Name: "read", Group: "read", Single: true,
+		Summary: "Read a section by its number (e.g. 1.1.1)",
+		Args:    []kit.Arg{{Name: "section", Help: "section number (e.g. 1.1.1)"}}}, readSection)
+
+	// search: keyword search over ToC titles.
+	kit.Handle(app, kit.OpMeta{Name: "search", Group: "read", List: true,
+		Summary: "Search chapters by keyword",
+		Args:    []kit.Arg{{Name: "query", Help: "search query"}}}, searchChapters)
+
+	// info: site stats.
+	kit.Handle(app, kit.OpMeta{Name: "info", Group: "read", Single: true,
+		Summary: "Print site stats"}, getSiteInfo)
+
+	// page: resolver op.
 	kit.Handle(app, kit.OpMeta{Name: "page", Group: "read", Single: true,
 		Summary: "Fetch a page by path or URL", URIType: "page", Resolver: true,
 		Args: []kit.Arg{{Name: "ref", Help: "page path or URL"}}}, getPage)
 
-	// List op: members of a page, the home of `sicp links` and `ant ls`.
-	// It emits page stubs, so every listed member is itself an addressable
-	// sicp://page/ URI a host can follow.
+	// links: list op.
 	kit.Handle(app, kit.OpMeta{Name: "links", Group: "read", List: true,
 		Summary: "List the pages a page links to", URIType: "page",
 		Args: []kit.Arg{{Name: "ref", Help: "page path or URL"}}}, listLinks)
@@ -92,14 +105,24 @@ func newClient(_ context.Context, cfg kit.Config) (any, error) {
 }
 
 // --- inputs ---
-//
-// Each handler takes a typed input struct. kit fills the fields from the tags:
-// kit:"arg" is a positional argument, kit:"flag,inherit" binds the framework's
-// shared flag of the same name, and kit:"inject" receives the client newClient
-// builds.
 
 type chaptersIn struct {
 	Limit  int     `kit:"flag,inherit" help:"max results"`
+	Client *Client `kit:"inject"`
+}
+
+type sectionIn struct {
+	Section string  `kit:"arg" help:"section number (e.g. 1.1.1)"`
+	Client  *Client `kit:"inject"`
+}
+
+type searchIn struct {
+	Query  string  `kit:"arg" help:"search query"`
+	Limit  int     `kit:"flag,inherit" help:"max results"`
+	Client *Client `kit:"inject"`
+}
+
+type infoIn struct {
 	Client *Client `kit:"inject"`
 }
 
@@ -130,6 +153,38 @@ func listChapters(ctx context.Context, in chaptersIn, emit func(*Chapter) error)
 		}
 	}
 	return nil
+}
+
+func readSection(ctx context.Context, in sectionIn, emit func(*Section) error) error {
+	sec, err := in.Client.ReadSection(ctx, in.Section)
+	if err != nil {
+		return mapErr(err)
+	}
+	return emit(sec)
+}
+
+func searchChapters(ctx context.Context, in searchIn, emit func(*SearchResult) error) error {
+	results, err := in.Client.Search(ctx, in.Query)
+	if err != nil {
+		return mapErr(err)
+	}
+	for i, r := range results {
+		if in.Limit > 0 && i >= in.Limit {
+			break
+		}
+		if err := emit(r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func getSiteInfo(ctx context.Context, in infoIn, emit func(*Info) error) error {
+	info, err := in.Client.SiteInfo(ctx)
+	if err != nil {
+		return mapErr(err)
+	}
+	return emit(info)
 }
 
 func getPage(ctx context.Context, in pageRef, emit func(*Page) error) error {
